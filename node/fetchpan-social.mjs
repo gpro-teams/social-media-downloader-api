@@ -58,11 +58,16 @@ export async function save(item, folder = ".") {
 }
 
 /** The command line: `fetchpan "<post link>" [folder]` (or `--json` to print the files only). */
+const USAGE = `usage: fetchpan "<post link>" [folder]     save the post's videos and photos
+       fetchpan "<post link>" --json             print the files' download URLs only
+Posts on X (Twitter), Douyin, Xiaohongshu (RedNote) and Instagram. No key, no sign-in: https://fetchpan.com`
+
 export async function main(args = process.argv.slice(2)) {
+  if (args.includes("-h") || args.includes("--help")) return console.log(USAGE)
   const json = args.includes("--json")
   const [url, out = "."] = args.filter((a) => a !== "--json")
   if (!url) {
-    console.error('usage: fetchpan "<post link>" [folder]   (or --json to print the file URLs)')
+    console.error(USAGE)
     process.exit(2)
   }
   try {

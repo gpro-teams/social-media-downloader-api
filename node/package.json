@@ -1,6 +1,6 @@
 {
   "name": "fetchpan",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Download the videos and photos of X (Twitter), Douyin, Xiaohongshu (RedNote) and Instagram posts. Free API, no key, no sign-in. For AI agents and scripts.",
   "type": "module",
   "main": "./fetchpan-social.mjs",
