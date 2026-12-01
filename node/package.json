@@ -1,0 +1,51 @@
+{
+  "name": "fetchpan",
+  "version": "1.0.0",
+  "description": "Download the videos and photos of X (Twitter), Douyin, Xiaohongshu (RedNote) and Instagram posts. Free API, no key, no sign-in. For AI agents and scripts.",
+  "type": "module",
+  "main": "./fetchpan-social.mjs",
+  "exports": {
+    ".": "./fetchpan-social.mjs"
+  },
+  "bin": {
+    "fetchpan": "bin/fetchpan.mjs"
+  },
+  "files": [
+    "fetchpan-social.mjs",
+    "bin/fetchpan.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "douyin",
+    "douyin-downloader",
+    "xiaohongshu",
+    "xiaohongshu-downloader",
+    "rednote",
+    "twitter",
+    "twitter-video-downloader",
+    "x",
+    "instagram",
+    "instagram-downloader",
+    "social-media-downloader",
+    "video-downloader",
+    "image-downloader",
+    "ai-agent",
+    "llm",
+    "mcp"
+  ],
+  "homepage": "https://fetchpan.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gpro-teams/social-media-downloader-api.git",
+    "directory": "node"
+  },
+  "bugs": {
+    "url": "https://github.com/gpro-teams/social-media-downloader-api/issues"
+  },
+  "license": "MIT",
+  "author": "G.PRO"
+}

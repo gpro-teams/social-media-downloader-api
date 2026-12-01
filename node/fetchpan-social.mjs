@@ -2,14 +2,14 @@
 // Download the videos and photos of an X (Twitter), Douyin, Xiaohongshu (RedNote) or Instagram post.
 // Uses the free FetchPan API (https://fetchpan.com): no API key, no sign-in. Node 18+, no dependencies.
 //
-//   node fetchpan-social.mjs "https://x.com/user/status/1856412345678901234"
+//   npx fetchpan "https://x.com/user/status/1856412345678901234"
 //   node fetchpan-social.mjs "https://v.douyin.com/AbCdEfG/" downloads
 //
 // As a module:
 //   import { getPost } from "./fetchpan-social.mjs"
 //   const post = await getPost("https://www.instagram.com/p/AbCdEfGhIjK/")
 
-import { createWriteStream } from "node:fs"
+import { createWriteStream, realpathSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import { join } from "node:path"
 import { Readable } from "node:stream"
@@ -57,14 +57,17 @@ export async function save(item, folder = ".") {
   return path
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [url, out = "."] = process.argv.slice(2)
+/** The command line: `fetchpan "<post link>" [folder]` (or `--json` to print the files only). */
+export async function main(args = process.argv.slice(2)) {
+  const json = args.includes("--json")
+  const [url, out = "."] = args.filter((a) => a !== "--json")
   if (!url) {
-    console.error('usage: node fetchpan-social.mjs "<post link>" [folder]')
+    console.error('usage: fetchpan "<post link>" [folder]   (or --json to print the file URLs)')
     process.exit(2)
   }
   try {
     const post = await getPost(url)
+    if (json) return console.log(JSON.stringify(post, null, 2))
     const ready = (post.items ?? []).filter((item) => item.download_url)
     if (!ready.length) throw new Error(`no file ready (${post.status}): ${JSON.stringify(post)}`)
     for (const item of ready) console.log(await save(item, out))
@@ -73,3 +76,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1)
   }
 }
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await main()

@@ -74,14 +74,15 @@ for item in post["items"]:
 
 ## Node.js
 
-[`node/fetchpan-social.mjs`](node/fetchpan-social.mjs): Node 18+, no dependencies.
+npm package [`fetchpan`](https://www.npmjs.com/package/fetchpan) ([source](node/)): Node 18+, no dependencies.
 
 ```bash
-node node/fetchpan-social.mjs "https://v.douyin.com/AbCdEfG/" downloads
+npx fetchpan "https://v.douyin.com/AbCdEfG/" downloads
+npx fetchpan "https://x.com/user/status/1856412345678901234" --json
 ```
 
 ```js
-import { getPost, save } from "./node/fetchpan-social.mjs"
+import { getPost, save } from "fetchpan"
 
 const post = await getPost("https://x.com/user/status/1856412345678901234")
 for (const item of post.items) console.log(await save(item, "downloads"))
