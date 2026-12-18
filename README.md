@@ -54,7 +54,7 @@ Answer:
 - A post with several photos or videos returns all of them, in the post's order, and counts as one post.
 - `download_url` works for 12 hours and resumes (HTTP `Range`). Fetch at most 3 at once.
 - Errors come back as `{"detail": {"code": "...", "message": "..."}}`: `400` a link that is not a post, `401`
-  no token (`signin_required`), `404` the post is gone or private, `429` today's free posts are used up, `503` the
+  no token or a revoked one (`signin_required`, `invalid_token`), `404` the post is gone or private, `429` today's free posts are used up, `503` the
   site did not answer (try again shortly).
 - Free: 20 posts a day on a free account, all networks together.
 
@@ -135,7 +135,7 @@ curl -H "Authorization: Bearer $FETCHPAN_TOKEN" 'https://fetchpan.com/v1/web/soc
 - 抖音视频和图文、小红书笔记（图片、视频、实况图）、X 的视频/动图/图片（包括敏感内容）、Instagram 帖子和 Reels。
 - 直接传抖音、小红书复制出来的整段分享文字也行，会自动找出里面的链接。
 - 一条帖子有多张图或多个视频时全部返回，只算一条；免费账号每天 20 条，各平台合计。
-- 没带 token 会返回 `401`（`signin_required`）。Python 和 Node 的脚本从环境变量 `FETCHPAN_TOKEN` 读取 token。
+- 没带 token 或 token 无效会返回 `401`（`signin_required` / `invalid_token`）。Python 和 Node 的脚本从环境变量 `FETCHPAN_TOKEN` 读取 token。
 - 下载地址 12 小时内有效，支持断点续传。
 - MCP：`https://fetchpan.com/mcp`，第一次使用时应用会打开 fetchpan.com 让你登录（免费账号），不用复制 token；图片会直接附在结果里，AI 能直接看到。
 
