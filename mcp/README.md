@@ -2,9 +2,9 @@
 
 Server: `https://fetchpan.com/mcp` (remote MCP, Streamable HTTP).
 
-Social media posts (X, Douyin, Xiaohongshu, Instagram) work right away, without signing in: the tool
-`download_social` returns the post's videos and photos as download URLs, and the photos as images inside its
-answer. Cloud drives and file hosts use your FetchPan account: the app opens fetchpan.com once to sign you in.
+The app opens fetchpan.com once to sign you in to FetchPan (a free account). Then the tool `download_social`
+returns a post's videos and photos (X, Douyin, Xiaohongshu, Instagram) as download URLs, and the photos as images
+inside its answer; cloud drives and file hosts work through the same account.
 
 ## Claude Code
 
@@ -73,7 +73,7 @@ curl -fsSL https://fetchpan.com/setup.sh | sh
 
 | Tool | What it does |
 | --- | --- |
-| `download_social` | A post on X, Douyin, Xiaohongshu or Instagram → its videos and photos (photos also as images). No sign-in. |
+| `download_social` | A post on X, Douyin, Xiaohongshu or Instagram → its videos and photos (photos also as images). 20 free posts a day. |
 | `download` | Any supported link → a download URL; a social link answers as `download_social`. |
 | `get_subtitles` | A YouTube, Bilibili or Douyin video → its subtitles as timed text. |
 | `get_job`, `get_download_link`, `cancel_job` | Follow a file that is still being fetched. |

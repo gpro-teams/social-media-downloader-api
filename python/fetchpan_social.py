@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Download the videos and photos of an X (Twitter), Douyin, Xiaohongshu (RedNote) or Instagram post.
 
-Uses the free FetchPan API (https://fetchpan.com): no API key, no sign-in. Python 3.8+, standard
-library only.
+Uses the FetchPan API (https://fetchpan.com), free with a FetchPan account: create an API token on
+https://fetchpan.com/developers and put it in FETCHPAN_TOKEN. Python 3.8+, standard library only.
 
+    export FETCHPAN_TOKEN=fp_...
     python fetchpan_social.py "https://x.com/user/status/1856412345678901234"
     python fetchpan_social.py "https://v.douyin.com/AbCdEfG/" -o downloads
     python fetchpan_social.py "https://www.xiaohongshu.com/explore/..." --json   # file URLs only
@@ -27,28 +28,35 @@ import urllib.parse
 import urllib.request
 
 API = "https://fetchpan.com/v1/web/social"
-UA = "fetchpan-social-python/1.0 (+https://github.com/gpro-teams/social-media-downloader-api)"
+UA = "fetchpan-social-python/1.1 (+https://github.com/gpro-teams/social-media-downloader-api)"
 
 
 class FetchPanError(Exception):
-    """FetchPan could not give the post's files: ``code`` says why (daily_limit, no_video, ...)."""
+    """FetchPan could not give the post's files: ``code`` says why (signin_required, daily_limit, no_video, ...)."""
 
     def __init__(self, code, message):
         super().__init__(f"{code}: {message}")
         self.code = code
 
 
-def get_post(url, wait=40, attempts=10):
+def get_post(url, wait=40, attempts=10, token=None):
     """The post's files, once ready:
     {"status": "succeeded", "site": "X", "title": "...", "items": [
         {"filename": "...", "size_bytes": 128450, "download_url": "https://fetchpan.com/v1/dl/...", ...}]}
 
     ``url`` may also be the whole share text an app copies ("复制打开抖音 ... https://v.douyin.com/..."):
-    the link in it is used. While the files are still being fetched ("running") it asks again."""
+    the link in it is used. While the files are still being fetched ("running") it asks again.
+
+    ``token``: your FetchPan API token (https://fetchpan.com/developers); by default FETCHPAN_TOKEN."""
+    token = token or os.environ.get("FETCHPAN_TOKEN", "").strip()
+    if not token:
+        raise FetchPanError("signin_required", "Set FETCHPAN_TOKEN to your API token: create one, free, on "
+                            "https://fetchpan.com/developers.")
     query = urllib.parse.urlencode({"url": url, "wait": wait})
+    headers = {"User-Agent": UA, "Accept": "application/json", "Authorization": f"Bearer {token}"}
     post = {}
     for _ in range(attempts):
-        request = urllib.request.Request(f"{API}?{query}", headers={"User-Agent": UA, "Accept": "application/json"})
+        request = urllib.request.Request(f"{API}?{query}", headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=wait + 30) as response:
                 post = json.load(response)
