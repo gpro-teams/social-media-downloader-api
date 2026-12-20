@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Download the videos and photos of an X (Twitter), Douyin, Xiaohongshu (RedNote) or Instagram post.
 
-Uses the FetchPan API (https://fetchpan.com), free with a FetchPan account: create an API token on
-https://fetchpan.com/developers and put it in FETCHPAN_TOKEN. Python 3.8+, standard library only.
+Uses the FetchPan API (https://developer.fetchpan.com), free with a FetchPan account: create an API key on
+https://developer.fetchpan.com/console/keys and put it in FETCHPAN_API_KEY. Python 3.8+, standard library only;
+keep fetchpan.py (the API client) next to this file.
 
-    export FETCHPAN_TOKEN=fp_...
+    export FETCHPAN_API_KEY=fp_...
     python fetchpan_social.py "https://x.com/user/status/1856412345678901234"
     python fetchpan_social.py "https://v.douyin.com/AbCdEfG/" -o downloads
     python fetchpan_social.py "https://www.xiaohongshu.com/explore/..." --json   # file URLs only
@@ -22,54 +23,27 @@ import json
 import os
 import re
 import sys
-import time
-import urllib.error
-import urllib.parse
 import urllib.request
 
-API = "https://fetchpan.com/v1/web/social"
-UA = "fetchpan-social-python/1.1 (+https://github.com/gpro-teams/social-media-downloader-api)"
+from fetchpan import VERSION, FetchPan, FetchPanError
+
+UA = "fetchpan-social-python/%s (+https://github.com/gpro-teams/social-media-downloader-api)" % VERSION
 
 
-class FetchPanError(Exception):
-    """FetchPan could not give the post's files: ``code`` says why (signin_required, daily_limit, no_video, ...)."""
-
-    def __init__(self, code, message):
-        super().__init__(f"{code}: {message}")
-        self.code = code
-
-
-def get_post(url, wait=40, attempts=10, token=None):
+def get_post(url, wait=300, token=None):
     """The post's files, once ready:
-    {"status": "succeeded", "site": "X", "title": "...", "items": [
-        {"filename": "...", "size_bytes": 128450, "download_url": "https://fetchpan.com/v1/dl/...", ...}]}
+    {"status": "succeeded", "site": "x", "title": "...", "items": [
+        {"filename": "...", "size_bytes": 128450, "download_url": "https://fetchpan.com/v1/dl/...", "type": "photo"}]}
 
     ``url`` may also be the whole share text an app copies ("复制打开抖音 ... https://v.douyin.com/..."):
-    the link in it is used. While the files are still being fetched ("running") it asks again.
+    the link in it is used. Waits up to ``wait`` seconds while the files are being fetched.
 
-    ``token``: your FetchPan API token (https://fetchpan.com/developers); by default FETCHPAN_TOKEN."""
-    token = token or os.environ.get("FETCHPAN_TOKEN", "").strip()
-    if not token:
-        raise FetchPanError("signin_required", "Set FETCHPAN_TOKEN to your API token: create one, free, on "
-                            "https://fetchpan.com/developers.")
-    query = urllib.parse.urlencode({"url": url, "wait": wait})
-    headers = {"User-Agent": UA, "Accept": "application/json", "Authorization": f"Bearer {token}"}
-    post = {}
-    for _ in range(attempts):
-        request = urllib.request.Request(f"{API}?{query}", headers=headers)
-        try:
-            with urllib.request.urlopen(request, timeout=wait + 30) as response:
-                post = json.load(response)
-        except urllib.error.HTTPError as error:
-            try:
-                detail = json.loads(error.read() or b"{}").get("detail") or {}
-            except ValueError:
-                detail = {}
-            raise FetchPanError(detail.get("code", str(error.code)), detail.get("message", error.reason)) from None
-        if post.get("status") != "running":
-            return post
-        time.sleep(20)
-    return post
+    ``token``: your FetchPan API key (https://developer.fetchpan.com/console/keys); by default FETCHPAN_API_KEY."""
+    post = FetchPan(api_key=token, user_agent=UA).social.download(url, timeout=wait)
+    items = [{"filename": m.get("filename"), "size_bytes": m.get("size_bytes"), "download_url": m.get("url"),
+              "type": m.get("type")} for m in post["media"]]
+    return {"status": post["status"], "site": post.get("platform"), "title": post.get("title"), "items": items,
+            "post": post}
 
 
 def _safe_name(name, limit=200):
@@ -106,7 +80,7 @@ def main():
     try:
         post = get_post(args.url)
     except FetchPanError as error:
-        sys.exit(f"FetchPan: {error}")
+        sys.exit(str(error))
     if args.json:
         print(json.dumps(post, ensure_ascii=False, indent=2))
         return

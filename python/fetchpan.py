@@ -1,0 +1,280 @@
+"""FetchPan API client: every endpoint of https://api.fetchpan.com/v1. Python 3.8+, standard library only.
+
+Docs: https://developer.fetchpan.com/docs · Reference: https://developer.fetchpan.com/reference
+
+    from fetchpan import FetchPan
+
+    fp = FetchPan()  # FETCHPAN_API_KEY (or FETCHPAN_TOKEN) from the environment
+    job = fp.jobs.create(url="https://pan.quark.cn/s/abc123 提取码：8k2d")
+    job = fp.jobs.wait(job["id"])
+    link = fp.jobs.create_link(job["id"], tier="free")
+    print(link["url"])
+
+Errors are ``FetchPanError``: branch on ``code`` (stable); ``detail`` is for people. A 422 such as
+``pick_required`` carries what to send next in ``problem`` (``share_id``, ``files``).
+"""
+
+import json
+import os
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+API_BASE = "https://api.fetchpan.com/v1"
+VERSION = "1.2.0"
+# transcription_offered is not here: it waits for you (subtitles.transcribe), not for FetchPan.
+WAITING = ("queued", "running", "transcribing")
+
+
+class FetchPanError(Exception):
+    """A problem answer (RFC 9457) or a failed request."""
+
+    def __init__(self, status, problem=None, headers=None):
+        problem = problem or {}
+        self.status = status
+        self.code = problem.get("code") or ("http_%s" % status if status else "network_error")
+        self.detail = problem.get("detail")
+        self.request_id = problem.get("request_id") or (headers or {}).get("X-Request-Id")
+        after = (headers or {}).get("Retry-After") or problem.get("retry_after_s")
+        try:
+            self.retry_after = float(after) if after is not None else None
+        except ValueError:
+            self.retry_after = None
+        self.problem = problem
+        super().__init__("FetchPan %s %s%s" % (status or "", self.code, ": " + self.detail if self.detail else ""))
+
+
+def _q(value):
+    return urllib.parse.quote(str(value), safe="")
+
+
+class FetchPan:
+    def __init__(self, api_key=None, base_url=API_BASE, max_retries=2, timeout=60, user_agent=None):
+        """``api_key``: from https://developer.fetchpan.com/console/keys. ``max_retries``: how many times a 429 or 503
+        is sent again after its Retry-After. ``timeout``: seconds per request; long polls get their wait on top."""
+        self.api_key = (api_key or os.environ.get("FETCHPAN_API_KEY") or os.environ.get("FETCHPAN_TOKEN") or "").strip()
+        self.base_url = base_url.rstrip("/")
+        self.max_retries = max_retries
+        self.timeout = timeout
+        self.user_agent = user_agent or "fetchpan-python/%s (+https://github.com/gpro-teams/social-media-downloader-api)" % VERSION
+        self.jobs = _Jobs(self)
+        self.shares = _Shares(self)
+        self.social = _Social(self)
+        self.subtitles = _Subtitles(self)
+        self.ocr = _Ocr(self)
+        self.sites = _List(self, "/sites")
+        self.packages = _List(self, "/packages")
+        self.account = _Account(self)
+        self.checkout = _Checkout(self)
+
+    def request(self, method, path, query=None, body=None, raw=None, content_type=None, idempotency_key=None):
+        """One request; the parsed JSON answer (or the text, for a text answer), or a FetchPanError."""
+        if not self.api_key and path not in ("/sites", "/packages"):
+            raise FetchPanError(401, {"code": "invalid_token",
+                                      "detail": "Set FETCHPAN_API_KEY to an API key from https://developer.fetchpan.com/console/keys."})
+        query = {k: v for k, v in (query or {}).items() if v is not None}
+        url = self.base_url + path + ("?" + urllib.parse.urlencode(query) if query else "")
+        headers = {"Accept": "application/json", "User-Agent": self.user_agent}
+        if self.api_key:
+            headers["Authorization"] = "Bearer " + self.api_key
+        if idempotency_key:
+            headers["Idempotency-Key"] = idempotency_key
+        data = None
+        if raw is not None:
+            headers["Content-Type"] = content_type or "image/png"
+            data = bytes(raw)
+        elif body is not None:
+            headers["Content-Type"] = "application/json"
+            data = json.dumps(body).encode()
+        wait = float(query.get("wait") or (body or {}).get("wait") or 0)
+        # A POST without an Idempotency-Key is not sent again after a network error: it may have gone through.
+        retry_network = method == "GET" or bool(idempotency_key)
+        attempt = 0
+        while True:
+            req = urllib.request.Request(url, data=data, headers=headers, method=method)
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout + wait) as res:
+                    text = res.read().decode("utf-8")
+                    return json.loads(text) if "json" in (res.headers.get("Content-Type") or "") else text
+            except urllib.error.HTTPError as e:
+                text = e.read().decode("utf-8", "replace")
+                try:
+                    problem = json.loads(text)
+                except ValueError:
+                    problem = {"detail": text[:200]}
+                error = FetchPanError(e.code, problem if isinstance(problem, dict) else {}, e.headers)
+                if e.code in (429, 503) and attempt < self.max_retries and error.retry_after is not None \
+                        and error.retry_after <= 60:
+                    time.sleep(error.retry_after or 1)
+                    attempt += 1
+                    continue
+                raise error from None
+            except (urllib.error.URLError, OSError) as e:
+                if retry_network and attempt < self.max_retries:
+                    time.sleep(2 ** attempt)
+                    attempt += 1
+                    continue
+                raise FetchPanError(0, {"code": "network_error", "detail": str(e)}) from e
+
+    def _until(self, poll, timeout):
+        end = time.monotonic() + timeout
+        while True:
+            it = poll()
+            if it.get("status") not in WAITING or time.monotonic() >= end:
+                return it
+
+    def _pages(self, page):
+        cursor = None
+        while True:
+            got = page(cursor)
+            for item in got["data"]:
+                yield item
+            cursor = got.get("next_cursor") if got.get("has_more") else None
+            if not cursor:
+                return
+
+
+class _Jobs:
+    def __init__(self, fp):
+        self._fp = fp
+
+    def create(self, url=None, password=None, share_id=None, file_id=None, wait=None, idempotency_key=None):
+        """Start a job from a link or a whole share text; or, after a pick_required answer, from share_id + file_id."""
+        body = {k: v for k, v in {"url": url, "password": password, "share_id": share_id, "file_id": file_id}.items()
+                if v is not None}
+        return self._fp.request("POST", "/jobs", {"wait": wait}, body, idempotency_key=idempotency_key)
+
+    def get(self, job_id, wait=None):
+        return self._fp.request("GET", "/jobs/" + _q(job_id), {"wait": wait})
+
+    def list(self, limit=None, cursor=None, status=None):
+        return self._fp.request("GET", "/jobs", {"limit": limit, "cursor": cursor, "status": status})
+
+    def all(self, status=None, limit=None):
+        """Every job, newest first, page by page."""
+        return self._fp._pages(lambda cursor: self.list(limit=limit, cursor=cursor, status=status))
+
+    def cancel(self, job_id):
+        return self._fp.request("POST", "/jobs/%s/cancel" % _q(job_id))
+
+    def create_link(self, job_id, tier="free", max_cost_bytes=None, idempotency_key=None):
+        body = {"tier": tier}
+        if max_cost_bytes is not None:
+            body["max_cost_bytes"] = max_cost_bytes
+        return self._fp.request("POST", "/jobs/%s/links" % _q(job_id), body=body, idempotency_key=idempotency_key)
+
+    def wait(self, job_id, timeout=1800):
+        """Long-polls until the job is no longer queued or running (or ``timeout`` seconds pass)."""
+        return self._fp._until(lambda: self.get(job_id, wait=20), timeout)
+
+
+class _Shares:
+    def __init__(self, fp):
+        self._fp = fp
+
+    def open(self, url, password=None):
+        body = {"url": url}
+        if password is not None:
+            body["password"] = password
+        return self._fp.request("POST", "/shares", body=body)
+
+    def files(self, share_id, folder_id=None, cursor=None):
+        return self._fp.request("GET", "/shares/%s/files" % _q(share_id), {"folder_id": folder_id, "cursor": cursor})
+
+
+class _Social:
+    def __init__(self, fp):
+        self._fp = fp
+
+    def create_post(self, url, tier=None, wait=None, idempotency_key=None):
+        body = {k: v for k, v in {"url": url, "tier": tier, "wait": wait}.items() if v is not None}
+        return self._fp.request("POST", "/social/posts", body=body, idempotency_key=idempotency_key)
+
+    def get_post(self, post_id, wait=None):
+        return self._fp.request("GET", "/social/posts/" + _q(post_id), {"wait": wait})
+
+    def download(self, url, tier=None, timeout=300):
+        """The post once its files are ready (or ``timeout`` seconds pass)."""
+        post = self.create_post(url, tier=tier, wait=20)
+        if post["status"] not in WAITING:
+            return post
+        return self._fp._until(lambda: self.get_post(post["id"], wait=20), timeout)
+
+
+class _Subtitles:
+    def __init__(self, fp):
+        self._fp = fp
+
+    def create(self, url, wait=None, idempotency_key=None):
+        return self._fp.request("POST", "/subtitles", {"wait": wait}, {"url": url}, idempotency_key=idempotency_key)
+
+    def get(self, subtitles_id, wait=None):
+        return self._fp.request("GET", "/subtitles/" + _q(subtitles_id), {"wait": wait})
+
+    def transcribe(self, subtitles_id, idempotency_key=None):
+        """Agree to have the speech written out, when the video has no subtitles of its own."""
+        return self._fp.request("POST", "/subtitles/%s/transcription" % _q(subtitles_id),
+                                idempotency_key=idempotency_key)
+
+    def content(self, subtitles_id, format=None, language=None):
+        """JSON segments by default; ``format`` srt, vtt or txt gives the file's text."""
+        return self._fp.request("GET", "/subtitles/%s/content" % _q(subtitles_id),
+                                {"format": format, "language": language})
+
+    def translate(self, subtitles_id, language, idempotency_key=None):
+        return self._fp.request("POST", "/subtitles/%s/translations" % _q(subtitles_id), body={"language": language},
+                                idempotency_key=idempotency_key)
+
+    def translation(self, subtitles_id, language):
+        return self._fp.request("GET", "/subtitles/%s/translations/%s" % (_q(subtitles_id), _q(language)))
+
+    def wait(self, subtitles_id, timeout=1800):
+        return self._fp._until(lambda: self.get(subtitles_id, wait=20), timeout)
+
+
+class _Ocr:
+    def __init__(self, fp):
+        self._fp = fp
+
+    def read(self, image, content_type="image/png", idempotency_key=None):
+        """The text on a picture: ``image`` is its bytes (or a path), JPEG, PNG, WebP, GIF or AVIF, at most 5 MB."""
+        if isinstance(image, (str, os.PathLike)):
+            path = os.fspath(image)
+            ext = os.path.splitext(path)[1].lower().lstrip(".")
+            content_type = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp",
+                            "gif": "image/gif", "avif": "image/avif"}.get(ext, content_type)
+            with open(path, "rb") as f:
+                image = f.read()
+        return self._fp.request("POST", "/ocr", raw=image, content_type=content_type, idempotency_key=idempotency_key)
+
+
+class _List:
+    def __init__(self, fp, path):
+        self._fp, self._path = fp, path
+
+    def list(self):
+        return self._fp.request("GET", self._path)
+
+
+class _Account:
+    def __init__(self, fp):
+        self._fp = fp
+
+    def get(self):
+        return self._fp.request("GET", "/me")
+
+
+class _Checkout:
+    def __init__(self, fp):
+        self._fp = fp
+
+    def create(self, package_code, method=None, idempotency_key=None):
+        """A payment page for a person to open: pass ``url`` on to them."""
+        body = {"package_code": package_code}
+        if method:
+            body["method"] = method
+        return self._fp.request("POST", "/checkout_sessions", body=body, idempotency_key=idempotency_key)
+
+    def get(self, order_id):
+        return self._fp.request("GET", "/checkout_sessions/" + _q(order_id))

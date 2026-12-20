@@ -1,0 +1,84 @@
+import type {
+  AccountOut, CheckoutIn, CheckoutOut, DownloadLinkOut, JobIn, JobList, JobOut, LinkIn, OcrOut, PackageList,
+  ShareFiles, ShareIn, ShareOut, SiteList, SocialIn, SocialPostOut, SubtitleContent, SubtitlesIn, SubtitlesOut,
+  TranslationIn, TranslationOut,
+} from "./types.js"
+
+export * from "./types.js"
+
+export declare const API_BASE: string
+export declare const VERSION: string
+
+export interface ClientOptions {
+  /** An API key from https://developer.fetchpan.com/console/keys. Default: FETCHPAN_API_KEY, then FETCHPAN_TOKEN. */
+  apiKey?: string
+  baseUrl?: string
+  /** How many times a 429 or 503 is sent again after its Retry-After. Default 2. */
+  maxRetries?: number
+  /** Per request, in milliseconds; long polls get their wait on top. Default 60000. */
+  timeoutMs?: number
+  userAgent?: string
+}
+
+export interface Sent { idempotencyKey?: string }
+export interface Waits { wait?: number }
+
+/** A problem answer (RFC 9457) or a failed request. Branch on `code`; `detail` is for people. */
+export declare class FetchPanError extends Error {
+  status: number
+  code: string
+  detail: string | null
+  requestId: string | null
+  /** Seconds to wait before sending it again, when the API said so. */
+  retryAfter: number | null
+  /** The whole answer: `share_id` and `files` for pick_required, `links` for several_links, and so on. */
+  problem: Record<string, unknown>
+}
+
+export declare class FetchPan {
+  constructor(options?: ClientOptions)
+  jobs: {
+    create(body: JobIn, options?: Waits & Sent): Promise<JobOut>
+    get(id: string, options?: Waits): Promise<JobOut>
+    list(options?: { limit?: number; cursor?: string; status?: JobOut["status"] }): Promise<JobList>
+    all(filters?: { limit?: number; status?: JobOut["status"] }): AsyncGenerator<JobOut>
+    cancel(id: string): Promise<JobOut>
+    createLink(id: string, body?: LinkIn, options?: Sent): Promise<DownloadLinkOut>
+    wait(id: string, options?: { timeoutS?: number }): Promise<JobOut>
+  }
+  shares: {
+    open(body: ShareIn): Promise<ShareOut>
+    files(id: string, options?: { folderId?: string; cursor?: string }): Promise<ShareFiles>
+  }
+  social: {
+    createPost(body: SocialIn, options?: Sent): Promise<SocialPostOut>
+    getPost(id: string, options?: Waits): Promise<SocialPostOut>
+    download(url: string, options?: { tier?: SocialIn["tier"]; timeoutS?: number }): Promise<SocialPostOut>
+  }
+  subtitles: {
+    create(body: SubtitlesIn, options?: Waits & Sent): Promise<SubtitlesOut>
+    get(id: string, options?: Waits): Promise<SubtitlesOut>
+    transcribe(id: string, options?: Sent): Promise<SubtitlesOut>
+    /** JSON segments by default; srt, vtt and txt come back as the file's text. */
+    content(id: string, options?: { format?: "json"; language?: string }): Promise<SubtitleContent>
+    content(id: string, options: { format: "srt" | "vtt" | "txt"; language?: string }): Promise<string>
+    translate(id: string, language: TranslationIn["language"], options?: Sent): Promise<TranslationOut>
+    translation(id: string, language: string): Promise<TranslationOut>
+    wait(id: string, options?: { timeoutS?: number }): Promise<SubtitlesOut>
+  }
+  ocr: {
+    read(image: ArrayBuffer | ArrayBufferView | Blob, options?: { type?: string } & Sent): Promise<OcrOut>
+  }
+  sites: { list(): Promise<SiteList> }
+  packages: { list(): Promise<PackageList> }
+  account: { get(): Promise<AccountOut> }
+  checkout: {
+    create(body: CheckoutIn, options?: Sent): Promise<CheckoutOut>
+    get(id: string): Promise<CheckoutOut>
+  }
+  request<T = unknown>(method: string, path: string, options?: {
+    query?: Record<string, unknown>; body?: unknown; raw?: unknown; contentType?: string; idempotencyKey?: string
+  }): Promise<T>
+}
+
+export default FetchPan

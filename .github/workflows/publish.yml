@@ -31,6 +31,8 @@ jobs:
             echo "tag $GITHUB_REF_NAME does not match node/package.json version $version"
             exit 1
           fi
+      - name: Tests
+        run: npm test
       - name: Files that go out
         run: npm pack --dry-run
       - run: npm publish

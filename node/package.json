@@ -1,17 +1,28 @@
 {
   "name": "fetchpan",
-  "version": "1.1.0",
-  "description": "Download the videos and photos of X (Twitter), Douyin, Xiaohongshu (RedNote) and Instagram posts. Free with a FetchPan account (API token). For AI agents and scripts.",
+  "version": "1.2.0",
+  "description": "The FetchPan API for Node: cloud drive shares, X (Twitter), Douyin, Xiaohongshu (RedNote) and Instagram posts, subtitles and OCR, with a command line that saves a post's videos and photos. No dependencies.",
   "type": "module",
   "main": "./fetchpan-social.mjs",
   "exports": {
-    ".": "./fetchpan-social.mjs"
+    ".": {
+      "types": "./fetchpan-social.d.mts",
+      "default": "./fetchpan-social.mjs"
+    },
+    "./client": {
+      "types": "./client.d.mts",
+      "default": "./client.mjs"
+    }
   },
   "bin": {
     "fetchpan": "bin/fetchpan.mjs"
   },
   "files": [
     "fetchpan-social.mjs",
+    "fetchpan-social.d.mts",
+    "client.mjs",
+    "client.d.mts",
+    "types.d.ts",
     "bin/fetchpan.mjs",
     "README.md",
     "LICENSE"
@@ -35,9 +46,17 @@
     "image-downloader",
     "ai-agent",
     "llm",
-    "mcp"
+    "mcp",
+    "api",
+    "sdk",
+    "rest-api",
+    "ocr",
+    "subtitles",
+    "cloud-drive",
+    "quark",
+    "baidu-pan"
   ],
-  "homepage": "https://fetchpan.com",
+  "homepage": "https://developer.fetchpan.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/gpro-teams/social-media-downloader-api.git",
@@ -47,5 +66,10 @@
     "url": "https://github.com/gpro-teams/social-media-downloader-api/issues"
   },
   "license": "MIT",
-  "author": "G.PRO"
+  "author": "G.PRO",
+  "types": "./fetchpan-social.d.mts",
+  "scripts": {
+    "types": "node scripts/types.mjs",
+    "test": "node --test"
+  }
 }

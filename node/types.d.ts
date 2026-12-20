@@ -1,0 +1,301 @@
+// Generated from https://api.fetchpan.com/v1/openapi.json (API 1.0.0) by scripts/types.mjs. Do not edit by hand.
+
+export interface AccountOut {
+  object?: "account"
+  email?: string | null
+  merchant?: MerchantRef | null
+  balance_bytes: number
+  free: FreeOut
+  social: SocialAllowanceOut
+}
+
+export interface CheckoutIn {
+  /** From GET /v1/packages */
+  package_code: string
+  method?: "card" | "crypto"
+}
+
+export interface CheckoutOut {
+  id: string
+  object?: "checkout_session"
+  status: string
+  package_code: string
+  url?: string | null
+  amount_usd?: number | null
+  created_at?: string | null
+}
+
+export interface DownloadLinkOut {
+  object?: "download_link"
+  tier: "free" | "fast"
+  /** On fetchpan.com; supports HTTP Range (resume) */
+  url: string
+  expires_at: string
+  max_rate_bps?: number | null
+  /** Traffic held for this link by this request (0 when it already existed) */
+  cost_bytes?: number
+}
+
+export interface FastOfferOut {
+  available: boolean
+  cost_bytes: number
+  balance_bytes: number
+}
+
+export interface FileOut {
+  name: string | null
+  size_bytes: number | null
+}
+
+export interface FreeOfferOut {
+  available: boolean
+  /** Why not, when not available (daily_limit, too_big, …) */
+  reason?: string | null
+  retry_after_s?: number | null
+  max_rate_bps?: number | null
+}
+
+export interface FreeOut {
+  files_per_day: number
+  files_left_today: number
+  max_file_bytes: number
+  max_rate_bps: number
+  resets_at?: string | null
+}
+
+export interface HTTPValidationError {
+  detail?: Array<ValidationError>
+}
+
+export interface JobIn {
+  /** A link, or the whole share text as the user pasted it (link and code) */
+  url?: string | null
+  /** The share's extraction code */
+  password?: string | null
+  /** From POST /v1/shares, with file_id */
+  share_id?: string | null
+  /** A file of that share */
+  file_id?: string | null
+}
+
+export interface JobList {
+  object?: "list"
+  data: Array<JobOut>
+  has_more: boolean
+  next_cursor?: string | null
+}
+
+export interface JobOut {
+  id: string
+  object?: "job"
+  status: "queued" | "running" | "succeeded" | "failed" | "canceled"
+  site?: string | null
+  file?: FileOut | null
+  progress?: ProgressOut | null
+  error?: Record<string, unknown> | null
+  offers?: OffersOut | null
+  links?: Array<DownloadLinkOut>
+  created_at?: string | null
+}
+
+export interface LinkIn {
+  tier: "free" | "fast"
+  /** Fast: refuse (409 quote_changed) if it would cost more */
+  max_cost_bytes?: number | null
+}
+
+export interface MediaOut {
+  index: number
+  type: "video" | "photo" | "file"
+  job_id?: string | null
+  status: "queued" | "running" | "succeeded" | "failed" | "canceled"
+  filename?: string | null
+  size_bytes?: number | null
+  url?: string | null
+  expires_at?: string | null
+  error?: string | null
+}
+
+export interface MerchantRef {
+  id: string
+  name?: string | null
+}
+
+export interface OcrOut {
+  object?: "ocr_result"
+  /** The picture's text in reading order, tables as Markdown; empty when it has none */
+  text: string
+  /** True when the text was too long and only its first part is here */
+  partial: boolean
+}
+
+export interface OffersOut {
+  free?: FreeOfferOut | null
+  fast?: FastOfferOut | null
+}
+
+export interface PackageList {
+  object?: "list"
+  data: Array<PackageOut>
+}
+
+export interface PackageOut {
+  code: string
+  title: string
+  bytes: number
+  price_usd: number
+}
+
+/** RFC 9457 problem details. ``code`` is stable; other fields depend on it. */
+export interface ProblemOut {
+  type: string
+  title: string
+  status: number
+  code: string
+  detail?: string | null
+  request_id?: string | null
+  retry_after_s?: number | null
+}
+
+export interface ProgressOut {
+  /** opening · cloud · fetching · packing · saving · queued */
+  stage?: string | null
+  percent?: number
+  done_bytes?: number | null
+  total_bytes?: number | null
+  queue_ahead?: number | null
+  eta_s?: number | null
+  stalled?: boolean
+}
+
+export interface Segment {
+  start_ms: number
+  end_ms: number
+  text: string
+}
+
+export interface ShareFileOut {
+  id: string
+  name: string
+  is_folder: boolean
+  size_bytes?: number | null
+}
+
+export interface ShareFiles {
+  object?: "list"
+  share_id: string
+  folder_id: string
+  data: Array<ShareFileOut>
+  has_more: boolean
+  next_cursor?: string | null
+}
+
+export interface ShareIn {
+  url: string
+  password?: string | null
+}
+
+export interface ShareOut {
+  id: string
+  object?: "share"
+  site?: string | null
+  folder_id: string
+  files: Array<ShareFileOut>
+  next_cursor?: string | null
+  expires_at?: string | null
+}
+
+export interface SiteList {
+  object?: "list"
+  data: Array<SiteOut>
+}
+
+export interface SiteOut {
+  id: string
+  title: string
+  status: "working" | "slow" | "down" | "unknown"
+  free: boolean
+  /** A fast download here uses file size × this */
+  multiplier?: number
+  checked_at?: string | null
+}
+
+export interface SocialAllowanceOut {
+  posts_per_day: number
+  posts_left_today: number
+}
+
+export interface SocialIn {
+  /** The post's link, or the text the app copied */
+  url: string
+  tier?: "free" | "fast"
+  /** Seconds to wait for the files */
+  wait?: number
+}
+
+export interface SocialPostOut {
+  id: string
+  object?: "social_post"
+  status: "running" | "succeeded" | "failed"
+  url: string
+  platform?: string | null
+  title?: string | null
+  text?: string | null
+  media: Array<MediaOut>
+}
+
+export interface SubtitleContent {
+  object?: "list"
+  subtitles_id: string
+  language?: string | null
+  data: Array<Segment>
+}
+
+export interface SubtitlesIn {
+  /** A video's link (YouTube, Bilibili, Douyin, TikTok, …) */
+  url: string
+}
+
+export interface SubtitlesOut {
+  id: string
+  object?: "subtitles"
+  status: "queued" | "running" | "transcription_offered" | "transcribing" | "succeeded" | "failed" | "canceled"
+  url: string
+  platform: string
+  title?: string | null
+  duration_s?: number | null
+  source?: "captions" | "speech" | null
+  language?: string | null
+  partial?: boolean
+  reason?: string | null
+  offer?: TranscriptionOfferOut | null
+  created_at: string
+  finished_at?: string | null
+}
+
+export interface TranscriptionOfferOut {
+  seconds: number
+  free_seconds_left: number
+  traffic_bytes: number
+  needed_bytes: number
+  balance_bytes: number
+  enough: boolean
+}
+
+export interface TranslationIn {
+  language: "zh" | "en" | "ja" | "ko" | "vi"
+}
+
+export interface TranslationOut {
+  object?: "translation"
+  subtitles_id: string
+  language: string
+  status: "not_started" | "queued" | "running" | "succeeded" | "failed"
+}
+
+export interface ValidationError {
+  loc: Array<string | number>
+  msg: string
+  type: string
+}
+

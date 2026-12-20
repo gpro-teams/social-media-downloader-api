@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 // Download the videos and photos of an X (Twitter), Douyin, Xiaohongshu (RedNote) or Instagram post.
-// Uses the FetchPan API (https://fetchpan.com), free with a FetchPan account: create an API token on
-// https://fetchpan.com/developers and put it in FETCHPAN_TOKEN. Node 18+, no dependencies.
+// Uses the FetchPan API (https://developer.fetchpan.com), free with a FetchPan account: create an API key on
+// https://developer.fetchpan.com/console/keys and put it in FETCHPAN_API_KEY. Node 18+, no dependencies.
 //
-//   export FETCHPAN_TOKEN=fp_...
+//   export FETCHPAN_API_KEY=fp_...
 //   npx fetchpan "https://x.com/user/status/1856412345678901234"
 //   node fetchpan-social.mjs "https://v.douyin.com/AbCdEfG/" downloads
 //
 // As a module:
-//   import { getPost } from "./fetchpan-social.mjs"
+//   import { getPost } from "fetchpan"
 //   const post = await getPost("https://www.instagram.com/p/AbCdEfGhIjK/")
+// The whole API (jobs, cloud drive shares, subtitles, OCR, account): `import { FetchPan } from "fetchpan"`.
 
 import { createWriteStream, realpathSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
@@ -18,31 +19,25 @@ import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { fileURLToPath } from "node:url"
 
-const API = "https://fetchpan.com/v1/web/social"
-const UA = "fetchpan-social-node/1.1 (+https://github.com/gpro-teams/social-media-downloader-api)"
+import { FetchPan, VERSION } from "./client.mjs"
+
+export { API_BASE, FetchPan, FetchPanError, VERSION } from "./client.mjs"
+
+const UA = `fetchpan-social-node/${VERSION} (+https://github.com/gpro-teams/social-media-downloader-api)`
 
 /** The post's files once ready: { status, site, title, items: [{ filename, size_bytes, download_url }] }.
- *  `url` may be the whole share text an app copies; the link in it is used. Asks again while "running".
- *  `token`: your FetchPan API token (https://fetchpan.com/developers); by default FETCHPAN_TOKEN. */
-export async function getPost(url, { wait = 40, attempts = 10, token = process.env.FETCHPAN_TOKEN } = {}) {
-  token = (token ?? "").trim()
-  if (!token) {
-    throw new Error("FetchPan: signin_required: Set FETCHPAN_TOKEN to your API token: create one, free, on https://fetchpan.com/developers.")
+ *  `url` may be the whole share text an app copies; the link in it is used. Waits up to `wait` seconds.
+ *  `token`: your FetchPan API key (https://developer.fetchpan.com/console/keys); by default FETCHPAN_API_KEY. */
+export async function getPost(url, { wait = 300, token } = {}) {
+  const fp = new FetchPan({ apiKey: token, userAgent: UA })
+  const post = await fp.social.download(url, { timeoutS: wait })
+  return {
+    status: post.status,
+    site: post.platform,
+    title: post.title,
+    items: post.media.map((m) => ({ filename: m.filename, size_bytes: m.size_bytes, download_url: m.url, type: m.type })),
+    post,
   }
-  const query = new URLSearchParams({ url, wait: String(wait) })
-  const headers = { "User-Agent": UA, Accept: "application/json", Authorization: `Bearer ${token}` }
-  let post = {}
-  for (let i = 0; i < attempts; i++) {
-    const res = await fetch(`${API}?${query}`, { headers })
-    post = await res.json().catch(() => ({}))
-    if (!res.ok) {
-      const detail = post.detail ?? {}
-      throw new Error(`FetchPan: ${detail.code ?? res.status}: ${detail.message ?? res.statusText}`)
-    }
-    if (post.status !== "running") return post
-    await new Promise((r) => setTimeout(r, 20_000))
-  }
-  return post
 }
 
 /** A file name the disk takes: no path characters, at most `limit` bytes. A long title is shortened;
@@ -69,7 +64,7 @@ export async function save(item, folder = ".") {
 const USAGE = `usage: fetchpan "<post link>" [folder]     save the post's videos and photos
        fetchpan "<post link>" --json             print the files' download URLs only
 Posts on X (Twitter), Douyin, Xiaohongshu (RedNote) and Instagram. Free with a FetchPan account:
-set FETCHPAN_TOKEN to an API token from https://fetchpan.com/developers`
+set FETCHPAN_API_KEY to an API key from https://developer.fetchpan.com/console/keys`
 
 export async function main(args = process.argv.slice(2)) {
   if (args.includes("-h") || args.includes("--help")) return console.log(USAGE)
