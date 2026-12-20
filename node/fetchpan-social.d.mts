@@ -4,15 +4,19 @@ export * from "./client.mjs"
 export { default } from "./client.mjs"
 
 export interface PostItem {
+  item: number
+  status: string
   filename: string | null
   size_bytes: number | null
   /** On fetchpan.com; supports HTTP Range (resume). */
   download_url: string | null
+  expires_at: string | null
   type: "video" | "photo" | "file"
 }
 
 export interface Post {
   status: SocialPostOut["status"]
+  post_url: string
   site: string | null
   title: string | null
   items: PostItem[]

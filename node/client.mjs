@@ -157,8 +157,11 @@ export class FetchPan {
   async #until(poll, timeoutS) {
     const end = Date.now() + timeoutS * 1000
     for (;;) {
+      const asked = Date.now()
       const it = await poll()
       if (!WAITING.has(it.status) || Date.now() >= end) return it
+      // The API holds each poll open while it works; one that comes back at once is not asked again at once.
+      if (Date.now() - asked < 1000) await sleep(2)
     }
   }
 

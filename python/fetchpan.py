@@ -120,9 +120,13 @@ class FetchPan:
     def _until(self, poll, timeout):
         end = time.monotonic() + timeout
         while True:
+            asked = time.monotonic()
             it = poll()
             if it.get("status") not in WAITING or time.monotonic() >= end:
                 return it
+            # The API holds each poll open while it works; one that comes back at once is not asked again at once.
+            if time.monotonic() - asked < 1:
+                time.sleep(2)
 
     def _pages(self, page):
         cursor = None

@@ -33,9 +33,13 @@ export async function getPost(url, { wait = 300, token } = {}) {
   const post = await fp.social.download(url, { timeoutS: wait })
   return {
     status: post.status,
+    post_url: post.url,
     site: post.platform,
     title: post.title,
-    items: post.media.map((m) => ({ filename: m.filename, size_bytes: m.size_bytes, download_url: m.url, type: m.type })),
+    items: post.media.map((m) => ({
+      item: m.index, status: m.status, filename: m.filename, size_bytes: m.size_bytes, download_url: m.url,
+      expires_at: m.expires_at, type: m.type,
+    })),
     post,
   }
 }

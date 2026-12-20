@@ -40,10 +40,11 @@ def get_post(url, wait=300, token=None):
 
     ``token``: your FetchPan API key (https://developer.fetchpan.com/console/keys); by default FETCHPAN_API_KEY."""
     post = FetchPan(api_key=token, user_agent=UA).social.download(url, timeout=wait)
-    items = [{"filename": m.get("filename"), "size_bytes": m.get("size_bytes"), "download_url": m.get("url"),
+    items = [{"item": m.get("index"), "status": m.get("status"), "filename": m.get("filename"),
+              "size_bytes": m.get("size_bytes"), "download_url": m.get("url"), "expires_at": m.get("expires_at"),
               "type": m.get("type")} for m in post["media"]]
-    return {"status": post["status"], "site": post.get("platform"), "title": post.get("title"), "items": items,
-            "post": post}
+    return {"status": post["status"], "post_url": post.get("url"), "site": post.get("platform"),
+            "title": post.get("title"), "items": items, "post": post}
 
 
 def _safe_name(name, limit=200):
