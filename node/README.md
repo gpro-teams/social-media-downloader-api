@@ -45,6 +45,17 @@ try {
   }
 }
 
+// a whole folder of a Quark share, subfolders included: see what it uses, then take each file as it gets ready
+const share = await fp.shares.open({ url: "https://pan.quark.cn/s/abc123", password: "8k2d" })
+const quote = await fp.folders.quote(share.id)
+if (quote.complete && !quote.unknown_sizes) {
+  const folder = await fp.folders.create({ share_id: share.id, max_cost_bytes: quote.cost_bytes })
+  for await (const file of fp.folders.ready(folder.id)) {
+    const { url } = await fp.folders.createLink(file)   // never more than the file's part of the quote
+    console.log(file.path, file.name, url)
+  }
+}
+
 // subtitles of a video, and a translation
 const subs = await fp.subtitles.wait((await fp.subtitles.create({ url: "https://youtu.be/…" })).id)
 const srt = await fp.subtitles.content(subs.id, { format: "srt" })
@@ -61,6 +72,7 @@ const me = await fp.account.get()
 | --- | --- |
 | `fp.jobs` | `create`, `get`, `list`, `all` (every page), `cancel`, `createLink`, `wait` |
 | `fp.shares` | `open`, `files` |
+| `fp.folders` | `quote`, `create`, `get`, `cancel`, `files` (every page), `ready` (each file as it gets ready), `createLink` |
 | `fp.social` | `createPost`, `getPost`, `download` (waits for the files) |
 | `fp.subtitles` | `create`, `get`, `transcribe`, `content`, `translate`, `translation`, `wait` |
 | `fp.ocr` | `read` |

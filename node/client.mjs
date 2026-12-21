@@ -8,7 +8,7 @@
 //   const link = await fp.jobs.createLink(done.id, { tier: "free" })
 
 export const API_BASE = "https://api.fetchpan.com/v1"
-export const VERSION = "1.2.2"
+export const VERSION = "1.3.0"
 
 /** A problem answer (RFC 9457) or a failed request. Branch on `code`: it is stable; `detail` is for people. */
 export class FetchPanError extends Error {
@@ -67,6 +67,26 @@ export class FetchPan {
       files: (id, { folderId, cursor } = {}) =>
         this.request("GET", `/shares/${enc(id)}/files`, { query: { folder_id: folderId, cursor } }),
     }
+    this.folders = {
+      /** What a whole folder of a Quark share holds and the traffic it uses. Downloads nothing; up to a minute. */
+      quote: (shareId, { folderId } = {}) =>
+        this.request("POST", `/shares/${enc(shareId)}/quote`, { body: folderId ? { folder_id: folderId } : {}, extraS: 60 }),
+      create: (body, { idempotencyKey } = {}) => this.request("POST", "/folders", { body, idempotencyKey, extraS: 60 }),
+      /** The download and one page of its files. */
+      get: (id, { limit, cursor } = {}) => this.request("GET", `/folders/${enc(id)}`, { query: { limit, cursor } }),
+      cancel: (id) => this.request("POST", `/folders/${enc(id)}/cancel`),
+      /** Every file as it stands now, page by page. */
+      files: (id) => this.#folderFiles(id),
+      /** Each file once it is ready to download, until the folder is done (or `timeoutS` passes). */
+      ready: (id, { timeoutS = 6 * 3600 } = {}) => this.#folderReady(id, timeoutS),
+      /** A file's fast link, for no more traffic than its part of the quote. */
+      createLink: async (file, { maxCostBytes = file.cost_bytes, idempotencyKey } = {}) => {
+        if (maxCostBytes === null || maxCostBytes === undefined) {
+          throw new FetchPanError(0, { code: "cost_unknown", detail: "The share gives no size for this file: pass maxCostBytes." })
+        }
+        return this.jobs.createLink(file.job_id, { tier: "fast", max_cost_bytes: maxCostBytes }, { idempotencyKey })
+      },
+    }
     this.social = {
       createPost: (body, { idempotencyKey } = {}) => this.request("POST", "/social/posts", { body, idempotencyKey }),
       getPost: (id, { wait } = {}) => this.request("GET", `/social/posts/${enc(id)}`, { query: { wait } }),
@@ -108,7 +128,7 @@ export class FetchPan {
   }
 
   /** One request; the parsed JSON answer, or a FetchPanError. */
-  async request(method, path, { query, body, raw, contentType, idempotencyKey } = {}) {
+  async request(method, path, { query, body, raw, contentType, idempotencyKey, extraS = 0 } = {}) {
     if (!this.apiKey && !["/sites", "/packages"].includes(path)) {
       throw new FetchPanError(401, {
         code: "invalid_token",
@@ -128,7 +148,7 @@ export class FetchPan {
       headers["Content-Type"] = "application/json"
       payload = JSON.stringify(body)
     }
-    const wait = Number(query?.wait ?? body?.wait ?? 0)
+    const wait = Number(query?.wait ?? body?.wait ?? 0) + extraS
     // A POST without an Idempotency-Key is not sent again after a network error: it may have gone through.
     const retryNetwork = method === "GET" || Boolean(idempotencyKey)
     for (let attempt = 0; ; attempt++) {
@@ -162,6 +182,31 @@ export class FetchPan {
       if (!WAITING.has(it.status) || Date.now() >= end) return it
       // The API holds each poll open while it works; one that comes back at once is not asked again at once.
       if (Date.now() - asked < 1000) await sleep(2)
+    }
+  }
+
+  async *#folderFiles(id, first) {
+    let page = first ?? (await this.folders.get(id, { limit: 500 }))
+    for (;;) {
+      yield* page.files
+      if (!page.next_cursor) return
+      page = await this.folders.get(id, { limit: 500, cursor: page.next_cursor })
+    }
+  }
+
+  async *#folderReady(id, timeoutS) {
+    const end = Date.now() + timeoutS * 1000
+    const given = new Set()
+    for (;;) {
+      // The status is read before the files, so once it says done no file can still change after this round.
+      const first = await this.folders.get(id, { limit: 500 })
+      for await (const file of this.#folderFiles(id, first)) {
+        if (file.status !== "succeeded" || given.has(file.index)) continue
+        given.add(file.index)
+        yield file
+      }
+      if (first.status !== "running" || Date.now() >= end) return
+      await sleep(5)
     }
   }
 

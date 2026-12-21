@@ -47,6 +47,67 @@ export interface FileOut {
   size_bytes: number | null
 }
 
+export interface FolderFileOut {
+  index: number
+  name: string
+  /** Its folders inside the downloaded one, joined with /; empty at the top */
+  path: string
+  size_bytes?: number | null
+  /** Its part of the quote: send it as max_cost_bytes with its link. null: the share gives no size */
+  cost_bytes?: number | null
+  status: "waiting" | "queued" | "running" | "succeeded" | "failed" | "skipped"
+  /** Make its link with POST /v1/jobs/{job_id}/links; null while waiting */
+  job_id?: string | null
+  error_code?: string | null
+}
+
+export interface FolderIn {
+  /** From POST /v1/shares */
+  share_id: string
+  /** A folder's file_id; 0 is everything in the share */
+  folder_id?: string
+  /** Refuse (409 quote_changed) if the quote is higher, or a size is unknown */
+  max_cost_bytes?: number | null
+}
+
+export interface FolderOut {
+  id: string
+  object?: "folder"
+  status: "running" | "finished" | "canceled"
+  name?: string | null
+  file_count: number
+  size_bytes: number
+  /** Files by status */
+  counts: Record<string, number>
+  created_at: string
+  /** One page of its files, in folder order */
+  files: Array<FolderFileOut>
+  next_cursor?: string | null
+}
+
+export interface FolderQuoteIn {
+  /** A folder's file_id; 0 is everything in the share */
+  folder_id?: string
+}
+
+export interface FolderQuoteOut {
+  object?: "folder_quote"
+  share_id: string
+  folder_id: string
+  /** false: the listing stopped early, so the totals are partial */
+  complete: boolean
+  /** Why it stopped (time, site_trouble, too_many_files, …) */
+  stopped?: string | null
+  file_count: number
+  folder_count: number
+  size_bytes: number
+  /** Files the share gives no size for: not in size_bytes and cost_bytes */
+  unknown_sizes: number
+  /** Traffic that downloading every file uses */
+  cost_bytes: number
+  balance_bytes: number
+}
+
 export interface FreeOfferOut {
   available: boolean
   /** Why not, when not available (daily_limit, too_big, …) */

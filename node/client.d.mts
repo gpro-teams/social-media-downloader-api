@@ -1,5 +1,6 @@
 import type {
-  AccountOut, CheckoutIn, CheckoutOut, DownloadLinkOut, JobIn, JobList, JobOut, LinkIn, OcrOut, PackageList,
+  AccountOut, CheckoutIn, CheckoutOut, DownloadLinkOut, FolderFileOut, FolderIn, FolderOut,
+  FolderQuoteOut, JobIn, JobList, JobOut, LinkIn, OcrOut, PackageList,
   ShareFiles, ShareIn, ShareOut, SiteList, SocialIn, SocialPostOut, SubtitleContent, SubtitlesIn, SubtitlesOut,
   TranslationIn, TranslationOut,
 } from "./types.js"
@@ -50,6 +51,16 @@ export declare class FetchPan {
     open(body: ShareIn): Promise<ShareOut>
     files(id: string, options?: { folderId?: string; cursor?: string }): Promise<ShareFiles>
   }
+  folders: {
+    quote(shareId: string, options?: { folderId?: string }): Promise<FolderQuoteOut>
+    create(body: FolderIn, options?: Sent): Promise<FolderOut>
+    get(id: string, options?: { limit?: number; cursor?: string }): Promise<FolderOut>
+    cancel(id: string): Promise<FolderOut>
+    files(id: string): AsyncGenerator<FolderFileOut>
+    ready(id: string, options?: { timeoutS?: number }): AsyncGenerator<FolderFileOut>
+    /** Throws `cost_unknown` when the file has no `cost_bytes` and no `maxCostBytes` is given. */
+    createLink(file: FolderFileOut, options?: { maxCostBytes?: number } & Sent): Promise<DownloadLinkOut>
+  }
   social: {
     createPost(body: SocialIn, options?: Sent): Promise<SocialPostOut>
     getPost(id: string, options?: Waits): Promise<SocialPostOut>
@@ -78,6 +89,8 @@ export declare class FetchPan {
   }
   request<T = unknown>(method: string, path: string, options?: {
     query?: Record<string, unknown>; body?: unknown; raw?: unknown; contentType?: string; idempotencyKey?: string
+    /** Seconds on top of timeoutMs, for a request that takes long. */
+    extraS?: number
   }): Promise<T>
 }
 

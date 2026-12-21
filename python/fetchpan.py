@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 
 API_BASE = "https://api.fetchpan.com/v1"
-VERSION = "1.2.2"
+VERSION = "1.3.0"
 # transcription_offered is not here: it waits for you (subtitles.transcribe), not for FetchPan.
 WAITING = ("queued", "running", "transcribing")
 
@@ -60,6 +60,7 @@ class FetchPan:
         self.user_agent = user_agent or "fetchpan-python/%s (+https://github.com/gpro-teams/social-media-downloader-api)" % VERSION
         self.jobs = _Jobs(self)
         self.shares = _Shares(self)
+        self.folders = _Folders(self)
         self.social = _Social(self)
         self.subtitles = _Subtitles(self)
         self.ocr = _Ocr(self)
@@ -68,8 +69,10 @@ class FetchPan:
         self.account = _Account(self)
         self.checkout = _Checkout(self)
 
-    def request(self, method, path, query=None, body=None, raw=None, content_type=None, idempotency_key=None):
-        """One request; the parsed JSON answer (or the text, for a text answer), or a FetchPanError."""
+    def request(self, method, path, query=None, body=None, raw=None, content_type=None, idempotency_key=None,
+                extra=0):
+        """One request; the parsed JSON answer (or the text, for a text answer), or a FetchPanError. ``extra``: seconds on
+        top of the timeout, for a request that takes long."""
         if not self.api_key and path not in ("/sites", "/packages"):
             raise FetchPanError(401, {"code": "invalid_token",
                                       "detail": "Set FETCHPAN_API_KEY to an API key from https://developer.fetchpan.com/console/keys."})
@@ -87,7 +90,7 @@ class FetchPan:
         elif body is not None:
             headers["Content-Type"] = "application/json"
             data = json.dumps(body).encode()
-        wait = float(query.get("wait") or (body or {}).get("wait") or 0)
+        wait = float(query.get("wait") or (body or {}).get("wait") or 0) + extra
         # A POST without an Idempotency-Key is not sent again after a network error: it may have gone through.
         retry_network = method == "GET" or bool(idempotency_key)
         attempt = 0
@@ -185,6 +188,63 @@ class _Shares:
 
     def files(self, share_id, folder_id=None, cursor=None):
         return self._fp.request("GET", "/shares/%s/files" % _q(share_id), {"folder_id": folder_id, "cursor": cursor})
+
+
+class _Folders:
+    """Whole folders of a Quark share."""
+
+    def __init__(self, fp):
+        self._fp = fp
+
+    def quote(self, share_id, folder_id=None):
+        """What the folder holds and the traffic it uses. Downloads nothing; takes up to a minute."""
+        return self._fp.request("POST", "/shares/%s/quote" % _q(share_id),
+                                body={"folder_id": folder_id} if folder_id else {}, extra=60)
+
+    def create(self, share_id, folder_id=None, max_cost_bytes=None, idempotency_key=None):
+        body = {k: v for k, v in {"share_id": share_id, "folder_id": folder_id, "max_cost_bytes": max_cost_bytes}.items()
+                if v is not None}
+        return self._fp.request("POST", "/folders", body=body, idempotency_key=idempotency_key, extra=60)
+
+    def get(self, folder_download_id, limit=None, cursor=None):
+        """The download and one page of its files."""
+        return self._fp.request("GET", "/folders/" + _q(folder_download_id), {"limit": limit, "cursor": cursor})
+
+    def cancel(self, folder_download_id):
+        return self._fp.request("POST", "/folders/%s/cancel" % _q(folder_download_id))
+
+    def files(self, folder_download_id, _first=None):
+        """Every file as it stands now, page by page."""
+        page = _first or self.get(folder_download_id, limit=500)
+        while True:
+            for item in page["files"]:
+                yield item
+            if not page.get("next_cursor"):
+                return
+            page = self.get(folder_download_id, limit=500, cursor=page["next_cursor"])
+
+    def ready(self, folder_download_id, timeout=6 * 3600):
+        """Each file once it is ready to download, until the folder is done (or ``timeout`` seconds pass)."""
+        end = time.monotonic() + timeout
+        given = set()
+        while True:
+            # The status is read before the files, so once it says done no file can still change after this round.
+            first = self.get(folder_download_id, limit=500)
+            for item in self.files(folder_download_id, first):
+                if item["status"] == "succeeded" and item["index"] not in given:
+                    given.add(item["index"])
+                    yield item
+            if first["status"] != "running" or time.monotonic() >= end:
+                return
+            time.sleep(5)
+
+    def create_link(self, file, max_cost_bytes=None, idempotency_key=None):
+        """A file's fast link, for no more traffic than its part of the quote."""
+        cap = file.get("cost_bytes") if max_cost_bytes is None else max_cost_bytes
+        if cap is None:
+            raise FetchPanError(0, {"code": "cost_unknown",
+                                    "detail": "The share gives no size for this file: pass max_cost_bytes."})
+        return self._fp.jobs.create_link(file["job_id"], tier="fast", max_cost_bytes=cap, idempotency_key=idempotency_key)
 
 
 class _Social:

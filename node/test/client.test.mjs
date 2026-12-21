@@ -33,6 +33,11 @@ before(async () => {
     if (url.pathname === "/v1/jobs/j1") return json(200, { id: "j1", status: ++polls < 3 ? "running" : "succeeded" })
     if (url.pathname === "/v1/ocr") return json(200, { object: "ocr_result", text: `${body.length} bytes`, partial: false })
     if (url.pathname === "/v1/subtitles/s1/content") return res.end("1\n00:00:00,000 --> 00:00:01,000\nhi\n")
+    if (url.pathname === "/v1/folders/d1")
+      return url.searchParams.get("cursor")
+        ? json(200, { id: "d1", status: "finished", files: [{ index: 2, status: "failed" }, { index: 3, status: "succeeded", job_id: "j3", cost_bytes: null }] })
+        : json(200, { id: "d1", status: "finished", files: [{ index: 1, status: "succeeded", job_id: "j9", cost_bytes: 7 }], next_cursor: "1" })
+    if (url.pathname === "/v1/jobs/j9/links") return json(201, { url: "https://x/1" })
     json(404, { code: "not_found", status: 404 })
   })
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
@@ -68,6 +73,17 @@ test("all() follows next_cursor", async () => {
 test("wait() long-polls until the job is done", async () => {
   assert.equal((await fp.jobs.wait("j1")).status, "succeeded")
   assert.equal(seen.filter((s) => s.path === "/v1/jobs/j1").at(-1).query.wait, "20")
+})
+
+test("folders: every ready file on every page, and a link never costs more than its quote", async () => {
+  const ready = []
+  for await (const file of fp.folders.ready("d1")) ready.push(file)
+  assert.deepEqual(ready.map((f) => f.index), [1, 3])
+  await fp.folders.createLink(ready[0])
+  assert.deepEqual(JSON.parse(seen.at(-1).body), { tier: "fast", max_cost_bytes: 7 })
+  const sent = seen.length
+  assert.equal((await fp.folders.createLink(ready[1]).catch((e) => e)).code, "cost_unknown")
+  assert.equal(seen.length, sent)
 })
 
 test("ocr.read sends the picture as the body with its type", async () => {

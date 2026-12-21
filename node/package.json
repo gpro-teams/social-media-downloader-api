@@ -1,6 +1,6 @@
 {
   "name": "fetchpan",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "description": "The FetchPan API for Node: cloud drive shares, X (Twitter), Douyin, Xiaohongshu (RedNote) and Instagram posts, subtitles and OCR, with a command line that saves a post's videos and photos. No dependencies.",
   "type": "module",
   "main": "./fetchpan-social.mjs",
