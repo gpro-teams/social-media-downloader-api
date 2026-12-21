@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 
 API_BASE = "https://api.fetchpan.com/v1"
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 # transcription_offered is not here: it waits for you (subtitles.transcribe), not for FetchPan.
 WAITING = ("queued", "running", "transcribing")
 

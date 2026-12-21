@@ -50,7 +50,7 @@ const subs = await fp.subtitles.wait((await fp.subtitles.create({ url: "https://
 const srt = await fp.subtitles.content(subs.id, { format: "srt" })
 await fp.subtitles.translate(subs.id, "en")
 
-// the text on a picture (members)
+// the text on a picture (free pictures each day; members without a count)
 const { text } = await fp.ocr.read(pngBytes, { type: "image/png" })
 
 // balance and today's free allowance

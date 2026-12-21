@@ -99,7 +99,7 @@ const link = await fp.jobs.createLink(done.id, { tier: "free" })
 const subtitles = await fp.subtitles.wait((await fp.subtitles.create({ url: "https://youtu.be/…" })).id)
 const srt = await fp.subtitles.content(subtitles.id, { format: "srt" })
 
-const { text } = await fp.ocr.read(await readFile("receipt.png"), { type: "image/png" })   // members
+const { text } = await fp.ocr.read(await readFile("receipt.png"), { type: "image/png" })   // free pictures each day
 ```
 
 Errors are `FetchPanError` with `status`, `code`, `detail`, `requestId` and the whole answer in `problem`; a `429` or
@@ -127,7 +127,7 @@ for media in post["media"]:
 
 job = fp.jobs.wait(fp.jobs.create(url="https://pan.baidu.com/s/1AbCdEf?pwd=8k2d")["id"])
 print(fp.jobs.create_link(job["id"], tier="free")["url"])
-print(fp.ocr.read("receipt.png")["text"])   # members
+print(fp.ocr.read("receipt.png")["text"])   # free pictures each day
 ```
 
 ## MCP server (Claude, Claude Code, Cursor, VS Code, Codex, ChatGPT)

@@ -6,6 +6,7 @@ export interface AccountOut {
   balance_bytes: number
   free: FreeOut
   social: SocialAllowanceOut
+  ocr: OcrAllowanceOut
 }
 
 export interface CheckoutIn {
@@ -115,12 +116,21 @@ export interface MediaOut {
   error?: string | null
 }
 
+export interface OcrAllowanceOut {
+  /** Free pictures a day; null for a member, who reads without a count */
+  pictures_per_day: number | null
+  /** Free pictures left today; null for a member */
+  pictures_left_today: number | null
+}
+
 export interface OcrOut {
   object?: "ocr_result"
   /** The picture's text in reading order, tables as Markdown; empty when it has none */
   text: string
   /** True when the text was too long and only its first part is here */
   partial: boolean
+  /** Free pictures left today after this one; null for a member, who reads without a count */
+  free_left?: number | null
 }
 
 export interface OffersOut {
