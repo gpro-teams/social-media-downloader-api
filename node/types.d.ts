@@ -3,7 +3,6 @@
 export interface AccountOut {
   object?: "account"
   email?: string | null
-  merchant?: MerchantRef | null
   balance_bytes: number
   free: FreeOut
   social: SocialAllowanceOut
@@ -114,11 +113,6 @@ export interface MediaOut {
   url?: string | null
   expires_at?: string | null
   error?: string | null
-}
-
-export interface MerchantRef {
-  id: string
-  name?: string | null
 }
 
 export interface OcrOut {
