@@ -8,7 +8,7 @@
 //   const link = await fp.jobs.createLink(done.id, { tier: "free" })
 
 export const API_BASE = "https://api.fetchpan.com/v1"
-export const VERSION = "1.3.0"
+export const VERSION = "1.3.1"
 
 /** A problem answer (RFC 9457) or a failed request. Branch on `code`: it is stable; `detail` is for people. */
 export class FetchPanError extends Error {

@@ -150,6 +150,7 @@ export interface JobOut {
   id: string
   object?: "job"
   status: "queued" | "running" | "succeeded" | "failed" | "canceled"
+  /** The link's host, such as pan.quark.cn */
   site?: string | null
   file?: FileOut | null
   progress?: ProgressOut | null
@@ -178,10 +179,14 @@ export interface MediaOut {
 }
 
 export interface OcrAllowanceOut {
-  /** Free pictures a day; null for a member, who reads without a count */
+  /** Free pictures a day; null for a member */
   pictures_per_day: number | null
   /** Free pictures left today; null for a member */
   pictures_left_today: number | null
+  /** A member's pictures a month (UTC); null for other accounts */
+  pictures_per_month?: number | null
+  /** A member's pictures left this month; null for other accounts */
+  pictures_left_this_month?: number | null
 }
 
 export interface OcrOut {
@@ -190,8 +195,10 @@ export interface OcrOut {
   text: string
   /** True when the text was too long and only its first part is here */
   partial: boolean
-  /** Free pictures left today after this one; null for a member, who reads without a count */
+  /** Free pictures left today after this one; null for a member */
   free_left?: number | null
+  /** A member's pictures left this month after this one; null for other accounts */
+  member_left?: number | null
 }
 
 export interface OffersOut {
@@ -263,6 +270,7 @@ export interface ShareIn {
 export interface ShareOut {
   id: string
   object?: "share"
+  /** The site's id, the same as in GET /v1/sites, such as quark */
   site?: string | null
   folder_id: string
   files: Array<ShareFileOut>
