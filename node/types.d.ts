@@ -251,6 +251,8 @@ export interface ShareFileOut {
   name: string
   is_folder: boolean
   size_bytes?: number | null
+  /** What its author says of the file, on GameBanana: which game version it is for, or that it is outdated */
+  note?: string | null
 }
 
 export interface ShareFiles {
@@ -270,7 +272,7 @@ export interface ShareIn {
 export interface ShareOut {
   id: string
   object?: "share"
-  /** The site's id, the same as in GET /v1/sites, such as quark */
+  /** The site's id, such as quark */
   site?: string | null
   folder_id: string
   files: Array<ShareFileOut>
