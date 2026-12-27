@@ -2,7 +2,7 @@
 
 The [FetchPan API](https://developer.fetchpan.com) for Node: files from cloud drive shares (Baidu Netdisk, Quark,
 PikPak, 123pan…) and file hosts, the videos and photos of **X (Twitter), Douyin (抖音), Xiaohongshu / RedNote (小红书)
-and Instagram** posts, subtitles and the text on pictures. Node 18+, no dependencies, TypeScript types included.
+and Instagram** posts, subtitles, the text on pictures and PDF translation. Node 18+, no dependencies, TypeScript types included.
 Create an API key on [developer.fetchpan.com](https://developer.fetchpan.com/console/keys) and put it in
 `FETCHPAN_API_KEY`.
 
@@ -64,6 +64,14 @@ await fp.subtitles.translate(subs.id, "en")
 // the text on a picture (free pictures each day; members 3,000 a month)
 const { text } = await fp.ocr.read(pngBytes, { type: "image/png" })
 
+// a PDF in another language, its layout kept
+const { files } = await fp.pdf.translate(pdfBytes, { language: "en", filename: "report.pdf" })
+console.log(files.translated)
+
+// a member's drive: keep a job's file, get it again any time
+const kept = await fp.drive.wait((await fp.drive.save(job.id)).id)
+console.log((await fp.drive.createLink(kept.id)).url)
+
 // balance and today's free allowance
 const me = await fp.account.get()
 ```
@@ -76,6 +84,8 @@ const me = await fp.account.get()
 | `fp.social` | `createPost`, `getPost`, `download` (waits for the files) |
 | `fp.subtitles` | `create`, `get`, `transcribe`, `content`, `translate`, `translation`, `wait` |
 | `fp.ocr` | `read` |
+| `fp.pdf` | `translate`, `create`, `upload`, `get`, `list`, `retry`, `delete`, `wait` |
+| `fp.drive` | `get`, `files`, `all`, `save`, `file`, `wait`, `createLink`, `delete` |
 | `fp.account`, `fp.sites`, `fp.packages`, `fp.checkout` | `get`, `list`, `list`, `create` / `get` |
 
 Errors are `FetchPanError` with `status`, `code` (stable: branch on it), `detail`, `requestId` and the whole answer in

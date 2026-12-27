@@ -32,6 +32,10 @@ before(async () => {
         : json(200, { object: "list", data: [{ id: "j1" }, { id: "j2" }], has_more: true, next_cursor: "c2" })
     if (url.pathname === "/v1/jobs/j1") return json(200, { id: "j1", status: ++polls < 3 ? "running" : "succeeded" })
     if (url.pathname === "/v1/ocr") return json(200, { object: "ocr_result", text: `${body.length} bytes`, partial: false })
+    if (url.pathname === "/v1/pdf_translations") return json(201, { id: "p1", status: "awaiting_upload", upload_url: `http://${req.headers.host}/put/p1` })
+    if (url.pathname === "/put/p1") return body.length > 4 ? json(200, { ok: true }) : json(415, { detail: { code: "not_pdf", message: "Not a PDF." } })
+    if (url.pathname === "/v1/pdf_translations/p1")
+      return req.method === "DELETE" ? (res.writeHead(204), res.end()) : json(200, { id: "p1", status: "succeeded", files: { translated: "https://x/t" } })
     if (url.pathname === "/v1/subtitles/s1/content") return res.end("1\n00:00:00,000 --> 00:00:01,000\nhi\n")
     if (url.pathname === "/v1/folders/d1")
       return url.searchParams.get("cursor")
@@ -90,6 +94,16 @@ test("ocr.read sends the picture as the body with its type", async () => {
   const out = await fp.ocr.read(new Uint8Array([137, 80, 78, 71, 1]), { type: "image/png" })
   assert.equal(out.text, "5 bytes")
   assert.equal(seen.at(-1).headers["content-type"], "image/png")
+})
+
+test("pdf.translate creates, sends the file without the key, and waits; a refused file says why", async () => {
+  const pdf = new TextEncoder().encode("%PDF-1.7")
+  assert.equal((await fp.pdf.translate(pdf, { language: "en" })).files.translated, "https://x/t")
+  const put = seen.find((s) => s.path === "/put/p1")
+  assert.equal(put.headers.authorization, undefined)
+  const error = await fp.pdf.upload(await fp.pdf.create({ language: "en" }), new Uint8Array(1)).catch((e) => e)
+  assert.deepEqual([error.status, error.code], [415, "not_pdf"])
+  assert.equal(await fp.pdf.delete("p1"), undefined)
 })
 
 test("a text answer comes back as text", async () => {

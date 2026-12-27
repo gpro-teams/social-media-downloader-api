@@ -8,7 +8,7 @@
 //   const link = await fp.jobs.createLink(done.id, { tier: "free" })
 
 export const API_BASE = "https://api.fetchpan.com/v1"
-export const VERSION = "1.3.2"
+export const VERSION = "1.4.0"
 
 /** A problem answer (RFC 9457) or a failed request. Branch on `code`: it is stable; `detail` is for people. */
 export class FetchPanError extends Error {
@@ -29,7 +29,7 @@ export class FetchPanError extends Error {
 
 const sleep = (s) => new Promise((resolve) => setTimeout(resolve, s * 1000))
 // transcription_offered is not here: it waits for you (subtitles.transcribe), not for FetchPan.
-const WAITING = new Set(["queued", "running", "transcribing"])
+const WAITING = new Set(["queued", "running", "transcribing", "saving"])
 
 export class FetchPan {
   /**
@@ -117,6 +117,42 @@ export class FetchPan {
       read: (image, { type, idempotencyKey } = {}) =>
         this.request("POST", "/ocr", { raw: image, contentType: type ?? image?.type ?? "image/png", idempotencyKey }),
     }
+    this.pdf = {
+      /** Start a translation: `language`, and first_page, last_page, password, filename or source_id if needed.
+       *  Its `upload_url` takes the PDF. */
+      create: (body, { idempotencyKey } = {}) => this.request("POST", "/pdf_translations", { body, idempotencyKey }),
+      /** Send the PDF (bytes or a Blob, at most 100 MB) to a translation's `upload_url`. */
+      upload: (translation, pdf) => this.#upload(translation.upload_url, pdf),
+      get: (id, { wait } = {}) => this.request("GET", `/pdf_translations/${enc(id)}`, { query: { wait } }),
+      list: () => this.request("GET", "/pdf_translations"),
+      /** Once more for the paragraphs that kept the original (`incomplete`). */
+      retry: (id, { idempotencyKey } = {}) => this.request("POST", `/pdf_translations/${enc(id)}/retry`, { idempotencyKey }),
+      delete: async (id) => void (await this.request("DELETE", `/pdf_translations/${enc(id)}`)),
+      wait: (id, { timeoutS = 1800 } = {}) => this.#until(() => this.pdf.get(id, { wait: 20 }), timeoutS),
+      /** All of it: create, upload, wait. `files.translated` and `files.side_by_side` are the results. */
+      translate: async (pdf, body, { timeoutS = 1800 } = {}) => {
+        const made = await this.pdf.create(body)
+        await this.pdf.upload(made, pdf)
+        return this.pdf.wait(made.id, { timeoutS })
+      },
+    }
+    this.drive = {
+      /** The room of the member's drive and its folders. */
+      get: () => this.request("GET", "/drive"),
+      files: ({ folderId, limit, cursor } = {}) =>
+        this.request("GET", "/drive/files", { query: { folder_id: folderId, limit, cursor } }),
+      /** Every file, newest first, page by page. */
+      all: (filters = {}) => this.#pages((cursor) => this.drive.files({ ...filters, cursor })),
+      /** Keep a job's file. Uses the traffic of one fast download, once. */
+      save: (jobId, { folderId, idempotencyKey } = {}) =>
+        this.request("POST", "/drive/files", { body: { job_id: jobId, ...(folderId ? { folder_id: folderId } : {}) }, idempotencyKey }),
+      file: (id, { wait } = {}) => this.request("GET", `/drive/files/${enc(id)}`, { query: { wait } }),
+      /** Long-polls until the file is in the drive, or failed. */
+      wait: (id, { timeoutS = 1800 } = {}) => this.#until(() => this.drive.file(id, { wait: 20 }), timeoutS),
+      /** A download URL that uses no traffic and works for 12 hours. */
+      createLink: (id, { idempotencyKey } = {}) => this.request("POST", `/drive/files/${enc(id)}/links`, { idempotencyKey }),
+      delete: async (id) => void (await this.request("DELETE", `/drive/files/${enc(id)}`)),
+    }
     this.sites = { list: () => this.request("GET", "/sites") }
     this.packages = { list: () => this.request("GET", "/packages") }
     this.account = { get: () => this.request("GET", "/me") }
@@ -172,6 +208,19 @@ export class FetchPan {
       }
       throw error
     }
+  }
+
+  /** The address is the permission: the API key is not sent there. Not sent again on an error: it may have arrived. */
+  async #upload(url, body) {
+    if (!url) throw new FetchPanError(0, { code: "no_upload_url", detail: "This translation takes no PDF any more: create a new one." })
+    let res
+    try {
+      res = await fetch(url, { method: "PUT", headers: { "User-Agent": this.userAgent }, body, signal: AbortSignal.timeout(15 * 60_000) })
+    } catch (error) {
+      throw Object.assign(new FetchPanError(0, { code: "network_error", detail: String(error?.message ?? error) }), { cause: error })
+    }
+    const answer = await res.json().catch(() => ({}))
+    if (!res.ok) throw new FetchPanError(res.status, { code: answer.detail?.code, detail: answer.detail?.message }, res.headers)
   }
 
   async #until(poll, timeoutS) {

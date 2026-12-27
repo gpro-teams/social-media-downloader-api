@@ -22,9 +22,9 @@ import urllib.parse
 import urllib.request
 
 API_BASE = "https://api.fetchpan.com/v1"
-VERSION = "1.3.2"
+VERSION = "1.4.0"
 # transcription_offered is not here: it waits for you (subtitles.transcribe), not for FetchPan.
-WAITING = ("queued", "running", "transcribing")
+WAITING = ("queued", "running", "transcribing", "saving")
 
 
 class FetchPanError(Exception):
@@ -64,6 +64,8 @@ class FetchPan:
         self.social = _Social(self)
         self.subtitles = _Subtitles(self)
         self.ocr = _Ocr(self)
+        self.pdf = _Pdf(self)
+        self.drive = _Drive(self)
         self.sites = _List(self, "/sites")
         self.packages = _List(self, "/packages")
         self.account = _Account(self)
@@ -99,7 +101,7 @@ class FetchPan:
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout + wait) as res:
                     text = res.read().decode("utf-8")
-                    return json.loads(text) if "json" in (res.headers.get("Content-Type") or "") else text
+                    return json.loads(text) if text and "json" in (res.headers.get("Content-Type") or "") else text
             except urllib.error.HTTPError as e:
                 text = e.read().decode("utf-8", "replace")
                 try:
@@ -311,6 +313,109 @@ class _Ocr:
             with open(path, "rb") as f:
                 image = f.read()
         return self._fp.request("POST", "/ocr", raw=image, content_type=content_type, idempotency_key=idempotency_key)
+
+
+def _some(**fields):
+    return {k: v for k, v in fields.items() if v is not None}
+
+
+class _Pdf:
+    """A PDF in another language, its layout kept."""
+
+    def __init__(self, fp):
+        self._fp = fp
+
+    def create(self, language, filename=None, first_page=None, last_page=None, password=None, source_id=None,
+               idempotency_key=None):
+        """Start a translation; its ``upload_url`` takes the PDF. ``source_id``: the pages of an earlier one, no upload."""
+        body = _some(language=language, filename=filename, first_page=first_page, last_page=last_page, password=password,
+                     source_id=source_id)
+        return self._fp.request("POST", "/pdf_translations", body=body, idempotency_key=idempotency_key)
+
+    def upload(self, translation, pdf):
+        """Send the PDF (a path or its bytes, at most 100 MB) to a translation's ``upload_url``."""
+        url = translation.get("upload_url")
+        if not url:
+            raise FetchPanError(0, {"code": "no_upload_url", "detail": "This translation takes no PDF any more: create a new one."})
+        if isinstance(pdf, (str, os.PathLike)):
+            with open(os.fspath(pdf), "rb") as f:
+                pdf = f.read()
+        # The address is the permission: the API key is not sent there. Not sent again on an error: it may have arrived.
+        req = urllib.request.Request(url, data=bytes(pdf), method="PUT",
+                                     headers={"User-Agent": self._fp.user_agent, "Content-Type": "application/pdf"})
+        try:
+            with urllib.request.urlopen(req, timeout=900) as res:
+                res.read()
+        except urllib.error.HTTPError as e:
+            try:
+                detail = json.loads(e.read().decode("utf-8", "replace")).get("detail")
+            except (ValueError, AttributeError):
+                detail = None
+            detail = detail if isinstance(detail, dict) else {}
+            raise FetchPanError(e.code, {"code": detail.get("code"), "detail": detail.get("message")}, e.headers) from None
+        except (urllib.error.URLError, OSError) as e:
+            raise FetchPanError(0, {"code": "network_error", "detail": str(e)}) from e
+
+    def get(self, translation_id, wait=None):
+        return self._fp.request("GET", "/pdf_translations/" + _q(translation_id), {"wait": wait})
+
+    def list(self):
+        return self._fp.request("GET", "/pdf_translations")
+
+    def retry(self, translation_id, idempotency_key=None):
+        """Once more for the paragraphs that kept the original (``incomplete``)."""
+        return self._fp.request("POST", "/pdf_translations/%s/retry" % _q(translation_id), idempotency_key=idempotency_key)
+
+    def delete(self, translation_id):
+        self._fp.request("DELETE", "/pdf_translations/" + _q(translation_id))
+
+    def wait(self, translation_id, timeout=1800):
+        return self._fp._until(lambda: self.get(translation_id, wait=20), timeout)
+
+    def translate(self, pdf, language, timeout=1800, **options):
+        """All of it: create, upload, wait. ``files.translated`` and ``files.side_by_side`` are the results."""
+        if isinstance(pdf, (str, os.PathLike)):
+            options.setdefault("filename", os.path.basename(os.fspath(pdf)))
+        made = self.create(language, **options)
+        self.upload(made, pdf)
+        return self.wait(made["id"], timeout)
+
+
+class _Drive:
+    """A member's drive."""
+
+    def __init__(self, fp):
+        self._fp = fp
+
+    def get(self):
+        """Its room and its folders."""
+        return self._fp.request("GET", "/drive")
+
+    def files(self, folder_id=None, limit=None, cursor=None):
+        return self._fp.request("GET", "/drive/files", {"folder_id": folder_id, "limit": limit, "cursor": cursor})
+
+    def all(self, folder_id=None, limit=None):
+        """Every file, newest first, page by page."""
+        return self._fp._pages(lambda cursor: self.files(folder_id=folder_id, limit=limit, cursor=cursor))
+
+    def save(self, job_id, folder_id=None, idempotency_key=None):
+        """Keep a job's file. Uses the traffic of one fast download, once."""
+        return self._fp.request("POST", "/drive/files", body=_some(job_id=job_id, folder_id=folder_id),
+                                idempotency_key=idempotency_key)
+
+    def file(self, file_id, wait=None):
+        return self._fp.request("GET", "/drive/files/" + _q(file_id), {"wait": wait})
+
+    def wait(self, file_id, timeout=1800):
+        """Long-polls until the file is in the drive, or failed."""
+        return self._fp._until(lambda: self.file(file_id, wait=20), timeout)
+
+    def create_link(self, file_id, idempotency_key=None):
+        """A download URL that uses no traffic and works for 12 hours."""
+        return self._fp.request("POST", "/drive/files/%s/links" % _q(file_id), idempotency_key=idempotency_key)
+
+    def delete(self, file_id):
+        self._fp.request("DELETE", "/drive/files/" + _q(file_id))
 
 
 class _List:

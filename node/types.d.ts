@@ -3,10 +3,14 @@
 export interface AccountOut {
   object?: "account"
   email?: string | null
+  /** Traffic for fast downloads, a member's month included */
   balance_bytes: number
+  /** null: not a member */
+  membership?: MembershipOut | null
   free: FreeOut
   social: SocialAllowanceOut
   ocr: OcrAllowanceOut
+  pdf: PdfAllowanceOut
 }
 
 export interface CheckoutIn {
@@ -34,6 +38,66 @@ export interface DownloadLinkOut {
   max_rate_bps?: number | null
   /** Traffic held for this link by this request (0 when it already existed) */
   cost_bytes?: number
+}
+
+export interface DriveFileList {
+  object?: "list"
+  data: Array<DriveFileOut>
+  has_more: boolean
+  next_cursor?: string | null
+}
+
+export interface DriveFileOut {
+  id: string
+  object?: "drive_file"
+  status: "saving" | "ready" | "failed"
+  name: string
+  size_bytes?: number | null
+  /** video · audio · image · archive · file */
+  type: string
+  folder_id?: string | null
+  job_id?: string | null
+  progress?: DriveProgressOut | null
+  error?: Record<string, unknown> | null
+  created_at?: string | null
+  /** Only for files extracted from an archive: when they are deleted */
+  expires_at?: string | null
+}
+
+export interface DriveFolderOut {
+  id: string
+  name: string
+  /** The folder it is in; null at the top */
+  parent_id?: string | null
+}
+
+export interface DriveLinkOut {
+  object?: "drive_link"
+  url: string
+  expires_at: string
+}
+
+export interface DriveOut {
+  object?: "drive"
+  used_bytes: number
+  quota_bytes: number
+  file_count: number
+  folders: Array<DriveFolderOut>
+}
+
+export interface DriveProgressOut {
+  /** fetching · saving */
+  stage?: string | null
+  percent?: number | null
+  done_bytes?: number | null
+  total_bytes?: number | null
+}
+
+export interface DriveSaveIn {
+  /** A job of this account, finished or on its way */
+  job_id: string
+  /** Left out: the top of the drive */
+  folder_id?: string | null
 }
 
 export interface FastOfferOut {
@@ -157,6 +221,8 @@ export interface JobOut {
   error?: Record<string, unknown> | null
   offers?: OffersOut | null
   links?: Array<DownloadLinkOut>
+  /** A torrent's main file came: its other files, such as subtitles */
+  more_files?: MoreFilesOut | null
   created_at?: string | null
 }
 
@@ -176,6 +242,28 @@ export interface MediaOut {
   url?: string | null
   expires_at?: string | null
   error?: string | null
+}
+
+export interface MembershipOut {
+  plan: "month" | "year"
+  /** canceled: paid until period_end, not renewed */
+  status: "active" | "past_due" | "canceled"
+  renews: boolean
+  period_end?: string | null
+  traffic_per_month_bytes: number
+  /** Part of balance_bytes */
+  traffic_left_this_month_bytes: number
+  month_ends_at?: string | null
+  /** Speech written out without traffic */
+  transcription_seconds_per_month?: number | null
+  transcription_seconds_left_this_month?: number | null
+}
+
+export interface MoreFilesOut {
+  /** How many other files the torrent holds */
+  count: number
+  /** Lists them (GET /v1/shares/{share_id}/files), to pick from */
+  share_id?: string | null
 }
 
 export interface OcrAllowanceOut {
@@ -216,6 +304,77 @@ export interface PackageOut {
   title: string
   bytes: number
   price_usd: number
+}
+
+export interface PdfAllowanceOut {
+  /** Free pages a day (UTC), shared with fetchpan.com; null for a member */
+  pages_per_day?: number | null
+  pages_left_today?: number | null
+  /** A member's pages a month (UTC); null for other accounts */
+  pages_per_month?: number | null
+  pages_left_this_month?: number | null
+}
+
+export interface PdfFilesOut {
+  translated: string
+  /** Each page of the original beside its translation */
+  side_by_side: string
+  /** The chosen pages as they were */
+  original: string
+}
+
+export interface PdfIncompleteOut {
+  page: number
+  paragraphs: number
+}
+
+export interface PdfProgressOut {
+  percent: number
+  pages_done: number
+}
+
+export interface PdfTranslationIn {
+  /** The language to translate into */
+  language: "zh" | "zh-Hant" | "en" | "ja" | "ko" | "vi" | "es" | "fr" | "de" | "pt" | "ru" | "id"
+  /** Names the translated file */
+  filename?: string
+  first_page?: number
+  /** Left out: to the end of the document, or as far as the pages left allow, at most 300 */
+  last_page?: number | null
+  /** Opens a locked PDF; not kept */
+  password?: string | null
+  /** A finished translation: the same pages into another language, with no upload */
+  source_id?: string | null
+}
+
+export interface PdfTranslationList {
+  object?: "list"
+  data: Array<PdfTranslationOut>
+}
+
+export interface PdfTranslationOut {
+  id: string
+  object?: "pdf_translation"
+  status: "awaiting_upload" | "queued" | "running" | "succeeded" | "failed"
+  title: string
+  language: "zh" | "zh-Hant" | "en" | "ja" | "ko" | "vi" | "es" | "fr" | "de" | "pt" | "ru" | "id"
+  first_page: number
+  /** The last page asked for; once finished, the last one translated */
+  last_page: number
+  /** How many pages the whole document has, known once finished */
+  document_pages?: number | null
+  progress: PdfProgressOut
+  /** PUT the PDF here within an hour, up to 100 MB; no key is needed */
+  upload_url?: string | null
+  files?: PdfFilesOut | null
+  /** Pages where some paragraphs kept the original: POST …/retry asks for them again, free */
+  incomplete?: Array<PdfIncompleteOut>
+  /** Pages left as they were */
+  unchanged_pages?: Array<number>
+  error?: Record<string, unknown> | null
+  created_at: string
+  /** When the files are deleted */
+  expires_at?: string | null
 }
 
 /** RFC 9457 problem details. ``code`` is stable; other fields depend on it. */

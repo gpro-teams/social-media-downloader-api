@@ -1,6 +1,6 @@
 import type {
-  AccountOut, CheckoutIn, CheckoutOut, DownloadLinkOut, FolderFileOut, FolderIn, FolderOut,
-  FolderQuoteOut, JobIn, JobList, JobOut, LinkIn, OcrOut, PackageList,
+  AccountOut, CheckoutIn, CheckoutOut, DownloadLinkOut, DriveFileList, DriveFileOut, DriveLinkOut, DriveOut, FolderFileOut, FolderIn, FolderOut,
+  FolderQuoteOut, JobIn, JobList, JobOut, LinkIn, OcrOut, PackageList, PdfTranslationIn, PdfTranslationList, PdfTranslationOut,
   ShareFiles, ShareIn, ShareOut, SiteList, SocialIn, SocialPostOut, SubtitleContent, SubtitlesIn, SubtitlesOut,
   TranslationIn, TranslationOut,
 } from "./types.js"
@@ -79,6 +79,28 @@ export declare class FetchPan {
   }
   ocr: {
     read(image: ArrayBuffer | ArrayBufferView | Blob, options?: { type?: string } & Sent): Promise<OcrOut>
+  }
+  pdf: {
+    create(body: PdfTranslationIn, options?: Sent): Promise<PdfTranslationOut>
+    upload(translation: PdfTranslationOut, pdf: ArrayBuffer | ArrayBufferView | Blob): Promise<void>
+    get(id: string, options?: Waits): Promise<PdfTranslationOut>
+    list(): Promise<PdfTranslationList>
+    retry(id: string, options?: Sent): Promise<PdfTranslationOut>
+    delete(id: string): Promise<void>
+    wait(id: string, options?: { timeoutS?: number }): Promise<PdfTranslationOut>
+    /** create, upload and wait in one. */
+    translate(pdf: ArrayBuffer | ArrayBufferView | Blob, body: PdfTranslationIn, options?: { timeoutS?: number }): Promise<PdfTranslationOut>
+  }
+  /** A member's drive. */
+  drive: {
+    get(): Promise<DriveOut>
+    files(options?: { folderId?: string; limit?: number; cursor?: string }): Promise<DriveFileList>
+    all(filters?: { folderId?: string; limit?: number }): AsyncGenerator<DriveFileOut>
+    save(jobId: string, options?: { folderId?: string } & Sent): Promise<DriveFileOut>
+    file(id: string, options?: Waits): Promise<DriveFileOut>
+    wait(id: string, options?: { timeoutS?: number }): Promise<DriveFileOut>
+    createLink(id: string, options?: Sent): Promise<DriveLinkOut>
+    delete(id: string): Promise<void>
   }
   sites: { list(): Promise<SiteList> }
   packages: { list(): Promise<PackageList> }

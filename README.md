@@ -63,8 +63,8 @@ Answer:
   used up (with `Retry-After`), `503` the site did not answer (try again shortly).
 - Free: 20 posts a day on a free account, all networks together.
 
-The same API also downloads from cloud drives (Baidu Netdisk, Quark, PikPak) and file hosts, makes subtitles and
-reads the text on pictures: [API reference](https://developer.fetchpan.com/reference),
+The same API also downloads from cloud drives (Baidu Netdisk, Quark, PikPak) and file hosts, makes subtitles,
+reads the text on pictures and translates PDFs with their layout kept: [API reference](https://developer.fetchpan.com/reference),
 [OpenAPI](https://api.fetchpan.com/v1/openapi.json), docs as [Markdown](https://developer.fetchpan.com/docs.md).
 
 ## Node.js
@@ -100,6 +100,9 @@ const subtitles = await fp.subtitles.wait((await fp.subtitles.create({ url: "htt
 const srt = await fp.subtitles.content(subtitles.id, { format: "srt" })
 
 const { text } = await fp.ocr.read(await readFile("receipt.png"), { type: "image/png" })   // free pictures each day
+
+const { files } = await fp.pdf.translate(await readFile("report.pdf"), { language: "en" })   // free pages each day
+console.log(files.translated)
 ```
 
 Errors are `FetchPanError` with `status`, `code`, `detail`, `requestId` and the whole answer in `problem`; a `429` or
@@ -128,6 +131,7 @@ for media in post["media"]:
 job = fp.jobs.wait(fp.jobs.create(url="https://pan.baidu.com/s/1AbCdEf?pwd=8k2d")["id"])
 print(fp.jobs.create_link(job["id"], tier="free")["url"])
 print(fp.ocr.read("receipt.png")["text"])   # free pictures each day
+print(fp.pdf.translate("report.pdf", "en")["files"]["translated"])   # free pages each day
 ```
 
 ## MCP server (Claude, Claude Code, Cursor, VS Code, Codex, ChatGPT)
